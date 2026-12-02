@@ -1,8 +1,10 @@
 # PaperHarvest
 
-Download recent open access research papers on any topic, straight into your folder, from a simple browser interface.
+Search any research topic and download recent open access papers as PDFs, straight to your computer or phone, with a paper list (CSV) and a BibTeX file for your reference manager.
 
-Type your name, describe your research, choose how many papers you want and the earliest publication year, then click **Start downloading**. PaperHarvest searches the free [OpenAlex](https://openalex.org) index (which covers IEEE, Elsevier, Springer, MDPI, Wiley, arXiv and many more), picks papers that have a legal open access PDF, and saves them for you.
+**Use it online: [paperharvest.vercel.app](https://paperharvest.vercel.app)**. Nothing to install, no sign up.
+
+Type your topic and click **Search & download**. PaperHarvest searches the free [OpenAlex](https://openalex.org) index (which covers IEEE, Elsevier, Springer, MDPI, Wiley, arXiv and many more), picks papers that have a legal open access PDF, and saves them for you.
 
 It was first built to collect 100 recent papers for a UAV systems literature review, and it works for any field.
 
@@ -10,105 +12,67 @@ It was first built to collect 100 recent papers for a UAV systems literature rev
 
 ## Features
 
-* Clean local web interface that opens in your browser
-* Choose your topic, the number of papers and the starting year
+* Works in any browser on Windows, macOS, Linux, Android and iPhone
+* Installable as an app on your phone or desktop (PWA)
+* Dark theme with an electric green accent, plus a light theme
+* Choose the number of papers, the starting year and the order (most relevant, most cited, newest)
 * Option to keep only peer reviewed papers and skip preprints
-* Live progress bar and download log, with a Stop button
+* Two ways to save:
+  * **Save into a folder** (Chrome or Edge on a computer): pick a folder and the PDFs appear in it one by one
+  * **Download as ZIP** (every browser, including phones): one ZIP lands in your Downloads when the search finishes
+* Live progress and a list of saved papers, with a Stop button that still keeps what was downloaded
 * Files named clearly, for example `001 2024 Deep Reinforcement Learning for UAV Navigation.pdf`
-* A `Paper List.csv` with title, authors, year, venue, citations and DOI for every paper, useful for reference managers and PRISMA reviews
-* No installs: uses only the Python standard library
+* `Paper List.csv` with title, authors, year, venue, citations and DOI, useful for PRISMA reviews
+* `references.bib` ready for Zotero, Mendeley, EndNote or LaTeX
 
-## Requirements
+## Install it as an app
 
-Python 3.8 or newer. Nothing else to install.
+* **Android (Chrome):** open the site and tap **Install app** at the top, or use the browser menu and choose **Install app** / **Add to Home screen**.
+* **iPhone / iPad (Safari):** tap the Share button, then **Add to Home Screen**.
+* **Computer (Chrome / Edge):** click **Install app** at the top, or the install icon in the address bar.
 
-Check if you have it:
+## How it works
 
-| System | Command |
+```
+your browser ──search──▶ OpenAlex API (free index of papers)
+your browser ──/api/pdf?url=…──▶ small relay function ──▶ publisher PDF
+your browser ──saves──▶ chosen folder or ZIP in Downloads
+```
+
+Searching runs in your browser, so each visitor uses their own free OpenAlex allowance. Publishers do not let a website download their PDFs directly from the browser, so a small relay (`api/pdf.js`) fetches the open access PDF and passes it through. It only relays real PDF files from public web addresses.
+
+OpenAlex gives every network a small free daily allowance. If you hit the limit, get a free key at [openalex.org/settings/api](https://openalex.org/settings/api) and paste it under **Advanced** on the page. The key stays in your browser.
+
+## Project layout
+
+| File | Purpose |
 |---|---|
-| Linux / macOS | `python3 --version` |
-| Windows | `python --version` |
+| `index.html`, `app.js` | The web page and its logic |
+| `api/pdf.js` | Vercel Edge Function that relays open access PDFs |
+| `manifest.webmanifest`, `sw.js`, `icons/` | Makes it an installable app (PWA) |
+| `paperharvest.py` | Optional: run the same app on your own computer |
+| `vercel.json` | Vercel settings |
 
-If Python is missing:
+## Deploy your own copy on Vercel
 
-* **Windows:** download it from [python.org/downloads](https://www.python.org/downloads/). During setup, tick **"Add Python to PATH"**.
-* **macOS:** download it from [python.org/downloads](https://www.python.org/downloads/), or run `brew install python` if you use Homebrew.
-* **Linux (Ubuntu/Debian):** `sudo apt install python3`
+1. Fork or push this repository to your GitHub account.
+2. Go to [vercel.com/new](https://vercel.com/new), sign in with GitHub and import the repository.
+3. Leave every setting at its default (Framework preset: **Other**, no build command) and click **Deploy**.
+4. To get a nicer address, open the project's **Settings → Domains** and set it to, for example, `paperharvest.vercel.app` (if that name is free).
 
-## Get the code
+Every push to `main` then redeploys automatically.
 
-With Git:
+## Run it on your own computer (optional)
+
+You need Python 3.8 or newer and nothing else.
 
 ```bash
 git clone https://github.com/Adetayo224/PaperHarvest.git
+cd PaperHarvest
+python3 paperharvest.py        # on Windows: python paperharvest.py  (or: py paperharvest.py)
 ```
 
-Without Git: click the green **Code** button on this page, choose **Download ZIP**, and unzip it.
-
-## Run it
-
-Open a terminal in the folder where you want the papers saved, then run PaperHarvest from there.
-
-### Linux
-
-```bash
-cd ~/path/to/your/research/folder
-python3 ~/path/to/PaperHarvest/paperharvest.py
-```
-
-### macOS
-
-Open **Terminal** (press Cmd + Space, type Terminal).
-
-```bash
-cd ~/path/to/your/research/folder
-python3 ~/path/to/PaperHarvest/paperharvest.py
-```
-
-### Windows
-
-Open **Command Prompt** or **PowerShell** (press the Windows key, type cmd).
-
-```bat
-cd C:\Users\YourName\Documents\MyResearch
-python C:\Users\YourName\Downloads\PaperHarvest\paperharvest.py
-```
-
-If `python` is not recognised, try `py` instead:
-
-```bat
-py C:\Users\YourName\Downloads\PaperHarvest\paperharvest.py
-```
-
-Tip for Windows: in File Explorer, open your research folder, click the address bar, type `cmd` and press Enter. A terminal opens already inside that folder.
-
-### Simplest option on any system
-
-Put `paperharvest.py` and `index.html` inside your research folder, open a terminal there and run `python3 paperharvest.py` (Linux / macOS) or `python paperharvest.py` (Windows).
-
-## Using it
-
-Your browser opens at `http://127.0.0.1:8765`. If it does not open by itself, copy that address into your browser.
-
-1. Enter your name.
-2. Type your research topic as keywords, for example `UAV GNSS denied navigation`.
-3. Choose how many papers you want and the earliest publication year.
-4. Click **Start downloading** and watch the progress.
-
-Papers are saved inside a `Papers` folder in whichever folder you ran the command from, grouped by topic:
-
-```
-your research folder/
-  Papers/
-    GNSS denied UAV navigation/
-      001 2023 ....pdf
-      002 2024 ....pdf
-      Paper List.csv
-```
-
-Press `Ctrl+C` in the terminal to close it.
-
-If port 8765 is busy, pick another port:
+Your browser opens at `http://127.0.0.1:8765` with the same app. If port 8765 is busy:
 
 | System | Command |
 |---|---|
@@ -116,11 +80,14 @@ If port 8765 is busy, pick another port:
 | Windows (Command Prompt) | `set PAPERHARVEST_PORT=8800 && python paperharvest.py` |
 | Windows (PowerShell) | `$env:PAPERHARVEST_PORT=8800; python paperharvest.py` |
 
+If Python is missing, download it from [python.org/downloads](https://www.python.org/downloads/) (on Windows, tick **"Add Python to PATH"** during setup), or on Ubuntu/Debian run `sudo apt install python3`.
+
 ## Tips for better results
 
 * Use focused keywords, for example `federated learning UAV` instead of a full sentence.
 * Run several searches, one for each section of your review. Each topic gets its own folder.
 * If fewer papers arrive than you asked for, try broader keywords or an earlier start year.
+* A ZIP holds up to 200 papers; use **Save into a folder** for bigger batches (up to 500).
 
 ## Limitations
 

@@ -1,170 +1,276 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PaperHarvest</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PaperHarvest · Download open access research papers</title>
+<meta name="description" content="Search any research topic and download recent open access papers as PDFs, with a CSV list and BibTeX file. Free, no sign up.">
+<meta property="og:title" content="PaperHarvest">
+<meta property="og:description" content="Search a topic, get the open access PDFs, a CSV list and a BibTeX file.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="PaperHarvest">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script>
+  // Apply the saved theme before the page paints (dark is the default).
+  try { const t = localStorage.getItem("ph_theme"); if (t === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg: #f6f4ef; --card: #ffffff; --ink: #1b1d22; --muted: #6b6f78;
-    --line: #e4e1d9; --accent: #1f6f5c; --accent-ink: #ffffff; --ok: #1f6f5c;
-    --soft: #eef5f2; --warn: #a3521a;
+  :root, [data-theme=dark] {
+    --bg: #000000; --card: #0a0c0a; --field: #000000; --ink: #ffffff; --muted: #9ba39b;
+    --line: #1e241e; --accent: #39ff14; --accent-text: #39ff14; --accent-ink: #000000;
+    --soft: rgba(57, 255, 20, .08); --glow: 0 0 24px rgba(57, 255, 20, .35);
+    --warn: #ffb547; --warn-soft: rgba(255, 181, 71, .1);
+    color-scheme: dark;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111315; --card: #1a1d20; --ink: #ecebe7; --muted: #9a9ea6;
-      --line: #2a2e33; --accent: #4fc3a1; --accent-ink: #0d1412; --ok: #4fc3a1;
-      --soft: #17241f; --warn: #e39a62; }
+  [data-theme=light] {
+    --bg: #ffffff; --card: #ffffff; --field: #f6f8f6; --ink: #0a0a0a; --muted: #5a625a;
+    --line: #e2e6e2; --accent: #39ff14; --accent-text: #0d8a00; --accent-ink: #000000;
+    --soft: #effde9; --glow: none; --warn: #b45309; --warn-soft: #fff4e5;
+    color-scheme: light;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--ink);
-    font: 15px/1.55 Inter, system-ui, sans-serif; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
-  header { margin-bottom: 28px; }
-  .brand { display: flex; align-items: center; gap: 10px; color: var(--accent);
-    font-weight: 600; letter-spacing: .02em; font-size: 13px; text-transform: uppercase; }
-  .brand svg { width: 22px; height: 22px; }
-  h1 { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 40px;
-    line-height: 1.1; margin: 12px 0 8px; }
-  .lede { color: var(--muted); margin: 0; max-width: 560px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 24px; }
-  form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; }
-  .full { grid-column: 1 / -1; }
-  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+    font: 15px/1.55 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    transition: background .2s, color .2s; }
+  a { color: var(--accent-text); }
+  .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  .wrap { max-width: 840px; margin: 0 auto;
+    padding: max(28px, env(safe-area-inset-top)) 18px max(56px, env(safe-area-inset-bottom)); }
+
+  nav { display: flex; align-items: center; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--accent-text);
+    font: 700 16px "Space Grotesk", Inter, sans-serif; letter-spacing: .02em; margin-right: auto; }
+  .brand .icon { width: 26px; height: 26px; }
+  .navbtn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px;
+    border-radius: 10px; border: 1px solid var(--line); background: transparent;
+    color: var(--ink); font: 500 14px Inter, sans-serif; text-decoration: none; cursor: pointer; }
+  .navbtn:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  .navbtn.iconly { padding: 8px; }
+  [data-theme=dark] .i-sun, [data-theme=light] .i-moon { display: none; }
+
+  h1 { font: 700 48px/1.05 "Space Grotesk", Inter, sans-serif; letter-spacing: -.02em;
+    margin: 44px 0 12px; }
+  h1 em { font-style: normal; color: var(--accent-text); }
+  [data-theme=dark] h1 em { text-shadow: 0 0 28px rgba(57, 255, 20, .45); }
+  .lede { color: var(--muted); margin: 0 0 28px; max-width: 620px; font-size: 16.5px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
+  label, .label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
   .hint { color: var(--muted); font-weight: 400; }
-  input[type=text], input[type=number], textarea {
-    width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px;
-    background: var(--bg); color: var(--ink); font: inherit; }
-  textarea { min-height: 84px; resize: vertical; }
-  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px;
-    border-color: transparent; }
-  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .actions { display: flex; gap: 10px; align-items: center; }
-  button { font: inherit; font-weight: 600; border-radius: 9px; padding: 11px 20px;
-    cursor: pointer; border: 1px solid transparent; }
-  .primary { background: var(--accent); color: var(--accent-ink); }
-  .primary:disabled { opacity: .5; cursor: default; }
+  .search { display: flex; gap: 10px; }
+  .field-icon { position: relative; flex: 1; }
+  .field-icon .icon { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  .search input[type=text] { font-size: 17px; padding: 14px 16px 14px 44px; }
+  input[type=text], input[type=number], input[type=password], select {
+    width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px;
+    background: var(--field); color: var(--ink); font: inherit; }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 16px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+  .mode { position: relative; display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px;
+    border: 1px solid var(--line); border-radius: 13px; padding: 13px 14px; cursor: pointer;
+    background: var(--field); margin: 0; }
+  .mode input { position: absolute; opacity: 0; pointer-events: none; }
+  .mode .icon { grid-row: span 2; width: 22px; height: 22px; color: var(--muted); margin-top: 1px; }
+  .mode strong { font-size: 14px; font-weight: 600; }
+  .mode span { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .mode:has(input:checked) { border-color: var(--accent-text); background: var(--soft); }
+  .mode:has(input:checked) .icon { color: var(--accent-text); }
+  .mode:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mode.off { opacity: .45; cursor: not-allowed; }
+
+  details { margin-top: 18px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--muted); }
+  details .inner { margin-top: 12px; display: grid; gap: 8px; }
+
+  button { font: inherit; font-weight: 600; border-radius: 11px; padding: 12px 22px;
+    cursor: pointer; border: 1px solid transparent; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .primary { background: var(--accent); color: var(--accent-ink); box-shadow: var(--glow); }
+  .primary:hover { filter: brightness(1.08); }
+  .primary:disabled { opacity: .55; cursor: default; box-shadow: none; }
   .ghost { background: transparent; color: var(--ink); border-color: var(--line); }
-  .error { color: var(--warn); font-size: 14px; }
-  #progress { margin-top: 20px; display: none; }
+  .ghost:hover { border-color: var(--accent-text); }
+  .error { color: var(--warn); font-size: 14px; margin: 12px 0 0; min-height: 1px; }
+
+  #progress { margin-top: 22px; display: none; }
   .stats { display: flex; justify-content: space-between; align-items: baseline;
     margin-bottom: 10px; gap: 12px; flex-wrap: wrap; }
-  .big { font-family: Fraunces, Georgia, serif; font-size: 30px; }
-  .big small { font-family: Inter, sans-serif; font-size: 14px; color: var(--muted); }
+  .big { font: 700 36px "Space Grotesk", sans-serif; color: var(--accent-text); }
+  .big small { font: 400 14px Inter, sans-serif; color: var(--muted); }
   .bar { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; }
-  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
-  .folder { font: 12.5px "JetBrains Mono", monospace; color: var(--muted);
-    margin: 12px 0 0; word-break: break-all; }
-  ol.log { list-style: none; margin: 16px 0 0; padding: 0; max-height: 360px;
+  .bar > div { height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow);
+    border-radius: 99px; transition: width .4s; }
+  .status { font-size: 14px; color: var(--muted); margin: 12px 0 0; }
+  .banner { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--soft);
+    border: 1px solid var(--line); display: none; align-items: center; gap: 10px;
+    flex-wrap: wrap; font-size: 14px; }
+  .banner > .icon { color: var(--accent-text); }
+  .banner.warn { background: var(--warn-soft); }
+  .banner.warn > .icon { color: var(--warn); }
+  .banner .i-alert, .banner.warn .i-check { display: none; }
+  .banner.warn .i-alert { display: inline; }
+  .banner span { flex: 1; min-width: 200px; }
+  .banner .ghost { padding: 8px 14px; }
+  ol.papers { list-style: none; margin: 16px 0 0; padding: 0; max-height: 440px;
     overflow: auto; border-top: 1px solid var(--line); }
-  ol.log li { padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px;
-    display: grid; grid-template-columns: 64px 1fr; gap: 8px; }
-  ol.log time { font: 12px "JetBrains Mono", monospace; color: var(--muted); padding-top: 2px; }
-  ol.log .ok span::before { content: "✓ "; color: var(--ok); font-weight: 600; }
-  ol.log .done span { font-weight: 600; color: var(--accent); }
-  footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+  ol.papers li { padding: 11px 0; border-bottom: 1px solid var(--line);
+    display: grid; grid-template-columns: 44px 1fr; gap: 8px; font-size: 14px; }
+  ol.papers .n { font: 500 12px "JetBrains Mono", monospace; color: var(--accent-text); padding-top: 2px; }
+  ol.papers .t { font-weight: 500; }
+  ol.papers .t a { color: var(--ink); text-decoration: none; }
+  ol.papers .t a:hover { color: var(--accent-text); text-decoration: underline; }
+  ol.papers .m { color: var(--muted); font-size: 13px; }
+
+  .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 28px; }
+  .how div { font-size: 14px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px; background: var(--card); }
+  .how .icon { width: 22px; height: 22px; color: var(--accent-text); display: block; margin-bottom: 10px; }
+  .how b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+  code { font: 12.5px "JetBrains Mono", monospace; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 32px; line-height: 1.7; }
   footer a { color: inherit; }
-  @media (max-width: 560px) { form { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
+  @media (max-width: 640px) {
+    h1 { font-size: 36px; margin-top: 32px; } .grid { grid-template-columns: 1fr 1fr; }
+    .grid > :last-child { grid-column: 1 / -1; }
+    .how, .modes { grid-template-columns: 1fr; } .search { flex-direction: column; }
+    .navbtn .label-text { display: none; } .navbtn { padding: 8px; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 10v7M9.5 14.5 12 17l2.5-2.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="i-install" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  <symbol id="i-cite" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M8 7h8M8 11h6"/></symbol>
+</svg>
+
 <div class="wrap">
-  <header>
-    <div class="brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-           stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/>
-        <path d="M15 3v4h4M9 13h7M9 17h5"/></svg>
-      PaperHarvest
-    </div>
-    <h1>Gather the literature for your research.</h1>
-    <p class="lede">Describe what you are working on and PaperHarvest will find recent
-      open access papers and save the PDFs straight into your folder, with a list of
-      titles, authors, venues and DOIs.</p>
-  </header>
+  <nav>
+    <div class="brand"><svg class="icon"><use href="#i-logo"/></svg>PaperHarvest</div>
+    <button class="navbtn" id="install" type="button" hidden>
+      <svg class="icon"><use href="#i-install"/></svg><span class="label-text">Install app</span></button>
+    <a class="navbtn" href="https://github.com/Adetayo224/PaperHarvest" target="_blank" rel="noopener" aria-label="Source code on GitHub">
+      <svg class="icon"><use href="#i-github"/></svg><span class="label-text">GitHub</span></a>
+    <button class="navbtn iconly" id="theme" type="button" aria-label="Switch light or dark theme">
+      <svg class="icon i-sun"><use href="#i-sun"/></svg><svg class="icon i-moon"><use href="#i-moon"/></svg></button>
+  </nav>
+
+  <h1>Gather the literature<br>for your <em>research</em>.</h1>
+  <p class="lede">Type your topic and press Search. PaperHarvest finds recent open access
+    papers and downloads the PDFs to your device, with a paper list (CSV) and a BibTeX file
+    for your reference manager.</p>
 
   <section class="card">
-    <form id="f">
-      <div>
-        <label for="name">Your name</label>
-        <input id="name" type="text" placeholder="Ada Lovelace" autocomplete="name">
+    <form id="f" novalidate>
+      <label for="topic">Research topic <span class="hint">(keywords work best)</span></label>
+      <div class="search">
+        <div class="field-icon"><svg class="icon"><use href="#i-search"/></svg>
+          <input id="topic" type="text" placeholder="e.g. GNSS denied UAV navigation" autocomplete="off" enterkeyhint="search" required></div>
+        <button class="primary" id="go" type="submit"><svg class="icon"><use href="#i-download"/></svg><span id="go-text">Search &amp; download</span></button>
+        <button class="ghost" id="stop" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg>Stop</button>
       </div>
-      <div>
-        <label for="count">How many papers</label>
-        <input id="count" type="number" min="1" max="500" value="50">
+
+      <div class="grid">
+        <div>
+          <label for="count">How many papers</label>
+          <input id="count" type="number" min="1" max="500" value="30" inputmode="numeric">
+        </div>
+        <div>
+          <label for="year">Published from</label>
+          <input id="year" type="number" min="1900" inputmode="numeric">
+        </div>
+        <div>
+          <label for="sort">Order</label>
+          <select id="sort">
+            <option value="">Most relevant</option>
+            <option value="cited_by_count:desc">Most cited</option>
+            <option value="publication_date:desc">Newest first</option>
+          </select>
+        </div>
       </div>
-      <div class="full">
-        <label for="topic">Research topic <span class="hint">(keywords work best)</span></label>
-        <textarea id="topic" placeholder="e.g. GNSS denied UAV navigation visual inertial odometry"></textarea>
+      <label class="check"><input id="peer" type="checkbox" checked>
+        Peer reviewed only (skip preprints)</label>
+
+      <div class="modes" role="radiogroup" aria-label="Where to save">
+        <label class="mode" id="mode-folder">
+          <input type="radio" name="mode" value="folder">
+          <svg class="icon"><use href="#i-folder"/></svg>
+          <strong>Save into a folder</strong>
+          <span id="folder-note">Pick a folder and PDFs appear in it one by one.</span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="zip">
+          <svg class="icon"><use href="#i-zip"/></svg>
+          <strong>Download as ZIP</strong>
+          <span>One ZIP file lands in your Downloads when the search finishes. Works on phones too.</span>
+        </label>
       </div>
-      <div>
-        <label for="year">Published from year</label>
-        <input id="year" type="number" min="1900">
-      </div>
-      <div style="align-self:end">
-        <label class="check"><input id="peer" type="checkbox" checked>
-          Peer reviewed only (skip preprints)</label>
-      </div>
-      <div class="full actions">
-        <button class="primary" id="go" type="submit">Start downloading</button>
-        <button class="ghost" id="stop" type="button" hidden>Stop</button>
-        <span class="error" id="err"></span>
-      </div>
+
+      <details>
+        <summary>Advanced: OpenAlex API key</summary>
+        <div class="inner">
+          <span class="hint">OpenAlex gives every network a small free daily allowance. If searches
+            stop with a limit message, get a free key at
+            <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>
+            and paste it here. It is stored in this browser only.</span>
+          <input id="key" type="password" placeholder="Optional API key" autocomplete="off">
+        </div>
+      </details>
+      <p class="error" id="err" role="alert"></p>
     </form>
 
-    <div id="progress">
+    <div id="progress" aria-live="polite">
       <div class="stats">
         <div class="big"><span id="done">0</span> <small>of <span id="target">0</span> papers saved</small></div>
         <small class="hint" id="checked"></small>
       </div>
       <div class="bar"><div id="fill"></div></div>
-      <p class="folder" id="folder"></p>
-      <ol class="log" id="log"></ol>
+      <p class="status" id="status"></p>
+      <div class="banner" id="banner">
+        <svg class="icon i-check"><use href="#i-check"/></svg><svg class="icon i-alert"><use href="#i-alert"/></svg>
+        <span id="banner-text"></span>
+        <button class="ghost" id="again" type="button" hidden><svg class="icon"><use href="#i-download"/></svg>Download ZIP again</button></div>
+      <ol class="papers" id="papers"></ol>
     </div>
   </section>
 
-  <footer>Only legally open access papers are downloaded, using the free
-    <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a> index.
-    Built by Saka Adetayo, Samfred Robotics.</footer>
+  <div class="how">
+    <div><svg class="icon"><use href="#i-search"/></svg><b>Search</b>Finds papers in OpenAlex, which covers IEEE, Elsevier, Springer, MDPI, Wiley, arXiv and more.</div>
+    <div><svg class="icon"><use href="#i-download"/></svg><b>Download</b>Saves only legal open access PDFs, named like <code>001 2024 Title.pdf</code>.</div>
+    <div><svg class="icon"><use href="#i-cite"/></svg><b>Cite</b>Every batch includes <code>Paper List.csv</code> and <code>references.bib</code>.</div>
+  </div>
+
+  <footer>Only legally open access papers are downloaded; nothing behind a paywall.
+    Search data from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>.<br>
+    Install on iPhone: tap Share, then Add to Home Screen. On Android, use Install app or the browser menu.<br>
+    Built by Saka Adetayo, Samfred Robotics ·
+    <a href="https://github.com/Adetayo224/PaperHarvest" target="_blank" rel="noopener">Source code</a></footer>
 </div>
 
-<script>
-  const $ = id => document.getElementById(id);
-  $("year").value = new Date().getFullYear() - 5;
-  try { $("name").value = localStorage.getItem("ph_name") || ""; } catch (e) {}
-  let timer = null;
-
-  $("f").addEventListener("submit", async e => {
-    e.preventDefault();
-    $("err").textContent = "";
-    try { localStorage.setItem("ph_name", $("name").value); } catch (e) {}
-    const res = await fetch("/api/start", { method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: $("name").value, topic: $("topic").value,
-        count: +$("count").value, from_year: +$("year").value, peer_only: $("peer").checked }) });
-    const data = await res.json();
-    if (!res.ok) { $("err").textContent = data.error || "Something went wrong."; return; }
-    $("progress").style.display = "block";
-    $("go").disabled = true; $("stop").hidden = false;
-    clearInterval(timer); timer = setInterval(poll, 1200); poll();
-  });
-
-  $("stop").addEventListener("click", () => fetch("/api/stop", { method: "POST" }));
-
-  async function poll() {
-    const s = await (await fetch("/api/status")).json();
-    $("done").textContent = s.done; $("target").textContent = s.target;
-    $("checked").textContent = s.checked ? `${s.checked} papers checked` : "";
-    $("fill").style.width = s.target ? (100 * s.done / s.target) + "%" : "0";
-    $("folder").textContent = s.folder ? "Saving to " + s.folder : "";
-    $("log").innerHTML = s.log.slice().reverse().map(l =>
-      `<li class="${l.kind}"><time>${l.t}</time><span>${l.msg.replace(/</g, "&lt;")}</span></li>`).join("");
-    if (s.finished) {
-      clearInterval(timer); $("go").disabled = false; $("stop").hidden = true;
-      $("go").textContent = "Start another search";
-    }
-  }
-</script>
+<script src="/app.js"></script>
 </body>
 </html>
