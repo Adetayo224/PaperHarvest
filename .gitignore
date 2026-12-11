@@ -9,3 +9,6 @@ node_modules/
 .env.*.local
 .vercel/
 .claude/settings.local.json
+.vercel
+.env*
+!.env.example

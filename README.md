@@ -71,6 +71,7 @@ All keys stay on the server. A key you type under **Advanced** is saved in your 
 | `SEMANTIC_SCHOLAR_API_KEY` | [semanticscholar.org/product/api](https://www.semanticscholar.org/product/api#api-key-form) (request form) |
 | `CORE_API_KEY` | [core.ac.uk/services/api](https://core.ac.uk/services/api) (free registration) |
 | `CONTACT_EMAIL` | Your own email; required by Unpaywall and used for Crossref's polite pool |
+| `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` | Your choice; see **Usage statistics** below |
 
 See [`.env.example`](.env.example) for every variable.
 
@@ -82,7 +83,13 @@ Searches from that page pretend OpenAlex failed. Use `ph_fail=openalex,semantics
 
 ### Usage statistics
 
-* **Admin page:** `/admin/stats` shows daily and total searches, papers and data downloaded (MB and GB), unique sessions, top search topics, provider usage and failed downloads. Sign in with any user name and the `ADMIN_PASSWORD` password.
+* **Admin page:** sign in at `/admin` to open `/admin/stats`. It shows daily and total searches, papers and data downloaded (MB and GB), unique sessions, top search topics, provider usage and failed downloads.
+* **Sign-in:** a password-only form.
+  * It needs two variables: `ADMIN_PASSWORD`, and `ADMIN_SESSION_SECRET` (random text, at least 32 characters, used to sign the session cookie).
+  * A successful sign-in sets a signed, HttpOnly, Secure, SameSite=Strict cookie that lasts 7 days.
+  * Changing `ADMIN_PASSWORD` signs everyone out.
+  * After 5 wrong attempts in 15 minutes, that visitor (by hashed IP) must wait.
+  * To set the secret without seeing it: `openssl rand -base64 48 | tr -d '\n' | vercel env add ADMIN_SESSION_SECRET production`, then redeploy.
 * **What is recorded:**
   * `/api/search` records each source's outcome.
   * `/api/pdf` records each PDF's size and source, or why it failed.

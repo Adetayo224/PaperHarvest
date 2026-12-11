@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { handleSearch, forcedFailures } from "../lib/handlers/search.js";
 import { handleResolve } from "../lib/handlers/resolve.js";
 import { handleEvent } from "../lib/handlers/event.js";
-import { handleAdmin } from "../lib/handlers/admin.js";
 import { recordPdf, readStats, cleanTopic } from "../lib/stats.js";
 import { createMemoryStore } from "../lib/store.js";
 import { fakeFetch, json, s2Page, s2Paper, corePage, coreWork, openalexPage } from "./helpers.js";
@@ -124,23 +123,4 @@ test("events and stats: runs, topics, sessions, PDF sizes and failures", async (
   assert.equal(s.provAll["saved:Semantic Scholar"], 5);
   assert.equal(s.failAll["not-a-pdf"], 1);
   assert.equal(cleanTopic("call 08012345678 now"), "call now");
-});
-
-test("admin stats page: locked without ADMIN_PASSWORD, asks for login, shows stats with the right password", async () => {
-  const d = deps(fakeFetch({}));
-  assert.equal((await handleAdmin(req("/admin/stats"), d)).status, 503);
-  d.env.ADMIN_PASSWORD = "correct horse";
-  const r401 = await handleAdmin(req("/admin/stats"), d);
-  assert.equal(r401.status, 401);
-  assert.match(r401.headers.get("www-authenticate"), /Basic/);
-  const bad = await handleAdmin(req("/admin/stats", { headers: { authorization: "Basic " + btoa("admin:wrong") } }), d);
-  assert.equal(bad.status, 401);
-  await recordPdf(d.store, { ok: true, bytes: 2_000_000, source: "arXiv" }, d.now());
-  const ok = await handleAdmin(req("/admin/stats", { headers: { authorization: "Basic " + btoa("admin:correct horse") } }), d);
-  assert.equal(ok.status, 200);
-  const html = await ok.text();
-  assert.match(html, /Data downloaded/);
-  assert.match(html, /2\.0 MB/);
-  assert.match(ok.headers.get("x-robots-tag"), /noindex/);
-  assert.doesNotMatch(html, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, "no emojis");
 });

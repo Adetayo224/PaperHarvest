@@ -6,6 +6,8 @@
     "api/admin-stats.js": { "maxDuration": 15 }
   },
   "rewrites": [
+    { "source": "/admin", "destination": "/api/admin-login" },
+    { "source": "/admin/logout", "destination": "/api/admin-logout" },
     { "source": "/admin/stats", "destination": "/api/admin-stats" }
   ],
   "headers": [
