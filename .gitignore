@@ -2,3 +2,10 @@ Papers/
 __pycache__/
 *.pyc
 .DS_Store
+Videos/
+node_modules/
+.env
+.env.local
+.env.*.local
+.vercel/
+.claude/settings.local.json
