@@ -1,4 +1,13 @@
 {
+  "functions": {
+    "api/search.js": { "maxDuration": 60 },
+    "api/resolve.js": { "maxDuration": 15 },
+    "api/event.js": { "maxDuration": 10 },
+    "api/admin-stats.js": { "maxDuration": 15 }
+  },
+  "rewrites": [
+    { "source": "/admin/stats", "destination": "/api/admin-stats" }
+  ],
   "headers": [
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
     { "source": "/manifest.webmanifest", "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }] },

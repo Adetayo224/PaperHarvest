@@ -4,6 +4,12 @@
 // (no CORS headers), so the page asks this function to fetch an open access
 // PDF and stream it back. It only relays real PDF files over http(s), refuses
 // local or private addresses, and stops at MAX_BYTES.
+//
+// Each relay is counted for /admin/stats (size in bytes, the source that found
+// the paper, the date, or the reason it failed). No IP or personal data is kept.
+
+import { getStore } from "../lib/store.js";
+import { recordPdf } from "../lib/stats.js";
 
 export const config = { runtime: "edge" };
 
@@ -37,9 +43,21 @@ export function isAllowedUrl(raw) {
   return true;
 }
 
+// PDFs are cached only in the visitor's browser (not on Vercel's CDN), so every
+// relay reaches this function and is counted. arXiv's terms ask apps not to
+// store and serve its e-prints, so arXiv PDFs are not cached at all.
+const isArxiv = u => { try { return /(^|\.)arxiv\.org$/i.test(new URL(u).hostname); } catch { return false; } };
+
+function log(entry) {
+  try { return recordPdf(getStore(process.env), entry); } catch { return Promise.resolve(); }
+}
+
 export default async function handler(req) {
-  const target = new URL(req.url).searchParams.get("url") || "";
-  if (!isAllowedUrl(target)) return fail(400, "Not an allowed URL.");
+  const params = new URL(req.url).searchParams;
+  const target = params.get("url") || "";
+  const source = (params.get("src") || "unknown").slice(0, 40);
+  const failed = async (status, message, reason) => { await log({ ok: false, reason }); return fail(status, message); };
+  if (!isAllowedUrl(target)) return failed(400, "Not an allowed URL.", "bad-url");
 
   let upstream;
   try {
@@ -49,12 +67,12 @@ export default async function handler(req) {
       signal: AbortSignal.timeout(45000),
     });
   } catch {
-    return fail(502, "Could not reach the publisher.");
+    return failed(502, "Could not reach the publisher.", "unreachable");
   }
-  if (!upstream.ok || !upstream.body) return fail(502, `Publisher answered ${upstream.status}.`);
-  if (upstream.url && !isAllowedUrl(upstream.url)) return fail(400, "Redirected to a disallowed URL.");
+  if (!upstream.ok || !upstream.body) return failed(502, `Publisher answered ${upstream.status}.`, `publisher-${upstream.status}`);
+  if (upstream.url && !isAllowedUrl(upstream.url)) return failed(400, "Redirected to a disallowed URL.", "bad-redirect");
   const declared = Number(upstream.headers.get("content-length") || 0);
-  if (declared > MAX_BYTES) return fail(413, "PDF is too large.");
+  if (declared > MAX_BYTES) return failed(413, "PDF is too large.", "too-large");
 
   // Read just enough to confirm this really is a PDF, then stream the rest.
   const reader = upstream.body.getReader();
@@ -71,7 +89,7 @@ export default async function handler(req) {
   for (const c of head) { first.set(c, off); off += c.length; }
   if (headLen < 5 || new TextDecoder().decode(first.slice(0, 5)) !== "%PDF-") {
     reader.cancel().catch(() => {});
-    return fail(415, "Link did not return a PDF.");
+    return failed(415, "Link did not return a PDF.", "not-a-pdf");
   }
 
   let sent = first.length;
@@ -79,10 +97,14 @@ export default async function handler(req) {
     start(controller) { controller.enqueue(first); },
     async pull(controller) {
       const { value, done } = await reader.read();
-      if (done) return controller.close();
+      if (done) {
+        await log({ ok: true, bytes: sent, source });
+        return controller.close();
+      }
       sent += value.length;
       if (sent > MAX_BYTES) {
         reader.cancel().catch(() => {});
+        await log({ ok: false, reason: "too-large" });
         return controller.error(new Error("too large"));
       }
       controller.enqueue(value);
@@ -94,7 +116,7 @@ export default async function handler(req) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Cache-Control": "public, max-age=86400, s-maxage=604800",
+      "Cache-Control": isArxiv(target) || isArxiv(upstream.url) ? "no-store" : "private, max-age=86400",
     },
   });
 }
