@@ -134,6 +134,7 @@
   ol.papers .t a { color: var(--ink); text-decoration: none; }
   ol.papers .t a:hover { color: var(--accent-text); text-decoration: underline; }
   ol.papers .m { color: var(--muted); font-size: 13px; }
+  ol.papers .via { color: #8a8f8a; font-size: 12px; }
 
   .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 28px; }
   .how div { font-size: 14px; color: var(--muted); border: 1px solid var(--line);
@@ -206,9 +207,9 @@
         <div>
           <label for="sort">Order</label>
           <select id="sort">
-            <option value="">Most relevant</option>
-            <option value="cited_by_count:desc">Most cited</option>
-            <option value="publication_date:desc">Newest first</option>
+            <option value="relevance">Most relevant</option>
+            <option value="cited">Most cited</option>
+            <option value="newest">Newest first</option>
           </select>
         </div>
       </div>
@@ -233,10 +234,11 @@
       <details>
         <summary>Advanced: OpenAlex API key</summary>
         <div class="inner">
-          <span class="hint">OpenAlex gives every network a small free daily allowance. If searches
-            stop with a limit message, get a free key at
-            <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>
-            and paste it here. It is stored in this browser only.</span>
+          <span class="hint">PaperHarvest searches several free sources and switches to the next one
+            when a source reaches its daily limit. If you have your own free OpenAlex key (get one at
+            <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>),
+            paste it here and it will be tried first. It is saved in this browser and sent only to
+            PaperHarvest's server to search OpenAlex for you.</span>
           <input id="key" type="password" placeholder="Optional API key" autocomplete="off">
         </div>
       </details>
@@ -259,18 +261,32 @@
   </section>
 
   <div class="how">
-    <div><svg class="icon"><use href="#i-search"/></svg><b>Search</b>Finds papers in OpenAlex, which covers IEEE, Elsevier, Springer, MDPI, Wiley, arXiv and more.</div>
+    <div><svg class="icon"><use href="#i-search"/></svg><b>Search</b>Finds papers in OpenAlex, Semantic Scholar, CORE, Crossref, Europe PMC and arXiv, covering IEEE, Elsevier, Springer, MDPI, Wiley and more.</div>
     <div><svg class="icon"><use href="#i-download"/></svg><b>Download</b>Saves only legal open access PDFs, named like <code>001 2024 Title.pdf</code>.</div>
     <div><svg class="icon"><use href="#i-cite"/></svg><b>Cite</b>Every batch includes <code>Paper List.csv</code> and <code>references.bib</code>.</div>
   </div>
 
   <footer>Only legally open access papers are downloaded; nothing behind a paywall.
-    Search data from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>.<br>
+    Search data from <a href="https://openalex.org" target="_blank" rel="noopener">OpenAlex</a>,
+    <a href="https://www.semanticscholar.org" target="_blank" rel="noopener">Semantic Scholar</a>,
+    <a href="https://core.ac.uk" target="_blank" rel="noopener">CORE</a>,
+    <a href="https://www.crossref.org" target="_blank" rel="noopener">Crossref</a>,
+    <a href="https://europepmc.org" target="_blank" rel="noopener">Europe PMC</a>,
+    <a href="https://arxiv.org" target="_blank" rel="noopener">arXiv</a> and
+    <a href="https://unpaywall.org" target="_blank" rel="noopener">Unpaywall</a>.<br>
     Install on iPhone: tap Share, then Add to Home Screen. On Android, use Install app or the browser menu.<br>
     Built by Saka Adetayo, Samfred Robotics ·
     <a href="https://github.com/Adetayo224/PaperHarvest" target="_blank" rel="noopener">Source code</a></footer>
 </div>
 
 <script src="/app.js"></script>
+<!-- Vercel Web Analytics and Speed Insights (enable both in the Vercel dashboard).
+     This site has no build step, so it uses Vercel's script tags instead of the npm packages. -->
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script defer src="/_vercel/speed-insights/script.js"></script>
 </body>
 </html>

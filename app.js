@@ -1,10 +1,15 @@
-// PaperHarvest front end: searches OpenAlex from the browser, downloads PDFs
-// through /api/pdf and saves them into a chosen folder or a ZIP.
+// PaperHarvest front end. Searches through /api/search (which tries OpenAlex,
+// Semantic Scholar, CORE, Crossref, Europe PMC and arXiv in turn), downloads
+// PDFs through /api/pdf and saves them into a chosen folder or a ZIP.
+// Last resort: if the server cannot search (every source failed, or the local
+// Python version has no /api/search), the browser asks OpenAlex directly,
+// which uses the visitor's own free allowance.
 const $ = id => document.getElementById(id);
-const API = "https://api.openalex.org/works";
+const OPENALEX = "https://api.openalex.org/works";
 const CONCURRENCY = 3;
 const MIN_PDF_BYTES = 50_000;
 const canPickFolder = "showDirectoryPicker" in window;
+const KEY_PAGE = "https://openalex.org/settings/api";
 
 // ---------- setup
 $("year").value = new Date().getFullYear() - 5;
@@ -16,6 +21,27 @@ if (!canPickFolder) {
 }
 document.querySelector(`input[name=mode][value=${canPickFolder ? "folder" : "zip"}]`).checked = true;
 
+// Anonymous random id for counting unique sessions on /admin/stats. Not linked to any person.
+function sessionId() {
+  try {
+    let id = localStorage.getItem("ph_sid");
+    if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")); localStorage.setItem("ph_sid", id); }
+    return id;
+  } catch (e) { return null; }
+}
+const SID = sessionId();
+function sendEvent(ev) {
+  try {
+    fetch("/api/event", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...ev, sid: SID }) }).catch(() => {});
+  } catch (e) {}
+}
+sendEvent({ type: "visit" });
+
+// Testing switch, passed through to the server: ?ph_fail=openalex&ph_debug=<PH_DEBUG_KEY>
+const pageParams = new URLSearchParams(location.search);
+const DEBUG = ["ph_fail", "ph_debug"].filter(k => pageParams.get(k)).map(k => [k, pageParams.get(k)]);
+
 // ---------- helpers
 const cleanName = (t, limit = 110) =>
   (t || "Untitled").replace(/<[^>]+>/g, "").replace(/[^A-Za-z0-9 ]+/g, " ")
@@ -23,22 +49,54 @@ const cleanName = (t, limit = 110) =>
 const norm = t => (t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const stripTags = s => String(s || "").replace(/<[^>]+>/g, "");
-
-function pdfLinks(w) {
-  const links = [];
-  for (const loc of [w.best_oa_location, ...(w.locations || [])])
-    if (loc && loc.pdf_url && !links.includes(loc.pdf_url)) links.push(loc.pdf_url);
-  for (const loc of w.locations || []) {
-    const m = ((loc || {}).landing_page_url || "").match(/arxiv\.org\/abs\/([\w./]+)/);
-    if (m && !links.includes(`https://arxiv.org/pdf/${m[1]}`)) links.push(`https://arxiv.org/pdf/${m[1]}`);
-  }
-  return links;
-}
+const normDoi = d => (d || "").toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, "") || null;
 
 class LimitError extends Error {}
+class NoServer extends Error {}
 
-async function searchPage(opts, page, signal) {
+// Same shape as the server's results (see lib/util.js makeResult).
+function fromOpenAlex(w) {
+  const pdfUrls = [];
+  for (const loc of [w.best_oa_location, ...(w.locations || [])])
+    if (loc && loc.pdf_url && !pdfUrls.includes(loc.pdf_url)) pdfUrls.push(loc.pdf_url);
+  for (const loc of w.locations || []) {
+    const m = ((loc || {}).landing_page_url || "").match(/arxiv\.org\/abs\/([\w./]+)/);
+    if (m && !pdfUrls.includes(`https://arxiv.org/pdf/${m[1]}`)) pdfUrls.push(`https://arxiv.org/pdf/${m[1]}`);
+  }
+  return {
+    title: stripTags(w.display_name), year: w.publication_year,
+    authors: (w.authorships || []).map(a => a.author?.display_name).filter(Boolean),
+    venue: w.primary_location?.source?.display_name || "", doi: normDoi(w.doi),
+    citations: w.cited_by_count, isPeerReviewed: w.type !== "preprint",
+    pdfUrls, landingUrl: w.doi || null, source: "OpenAlex",
+  };
+}
+
+// The server route. Returns { results, cursor, providers, allFailed } or throws NoServer.
+async function serverBatch(opts, cursor, signal) {
+  const p = new URLSearchParams({ q: opts.topic, from: opts.year, peer: opts.peer ? "1" : "0",
+                                  order: opts.order, limit: 50 });
+  if (cursor) p.set("cursor", cursor);
+  for (const [k, v] of DEBUG) p.set(k, v);
+  let res;
+  try {
+    res = await fetch(`/api/search?${p}`, { signal, headers: opts.key ? { "X-OpenAlex-Key": opts.key } : {} });
+  } catch (e) {
+    if (signal.aborted) throw e;
+    throw new NoServer("network");
+  }
+  if (res.status === 404 || res.status === 405) throw new NoServer("missing");
+  let body = null;
+  try { body = await res.json(); } catch (e) {}
+  if (res.status === 429 && body) throw new NoServer(body.message || "busy");
+  if (!body || !Array.isArray(body.results)) throw new NoServer(`status ${res.status}`);
+  return body;
+}
+
+// Last resort: OpenAlex straight from the browser, using the visitor's own allowance.
+async function browserOpenAlex(opts, page, signal) {
   const types = opts.peer ? "article|review" : "article|review|preprint";
+  const sort = { cited: "cited_by_count:desc", newest: "publication_date:desc" }[opts.order];
   const p = new URLSearchParams({
     search: opts.topic,
     filter: `from_publication_date:${opts.year}-01-01,is_oa:true,type:${types}`,
@@ -46,20 +104,31 @@ async function searchPage(opts, page, signal) {
     select: "id,doi,display_name,publication_year,cited_by_count,authorships," +
             "primary_location,best_oa_location,locations,type",
   });
-  if (opts.sort) p.set("sort", opts.sort);
+  if (sort) p.set("sort", sort);
   if (opts.key) p.set("api_key", opts.key);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(`${API}?${p}`, { signal });
+    const res = await fetch(`${OPENALEX}?${p}`, { signal });
     if (res.status === 429 || res.status === 402) throw new LimitError();
-    if (res.ok) return (await res.json()).results || [];
+    if (res.ok) return ((await res.json()).results || []).map(fromOpenAlex);
     await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
   }
   throw new Error("OpenAlex did not answer. Check your connection and try again.");
 }
 
-async function fetchPdf(url, signal) {
+async function resolveDoi(doi, signal) {
   try {
-    const res = await fetch(`/api/pdf?url=${encodeURIComponent(url)}`, {
+    const res = await fetch(`/api/resolve?doi=${encodeURIComponent(doi)}`, { signal });
+    if (!res.ok) return [];
+    return (await res.json()).pdfUrls || [];
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return [];
+  }
+}
+
+async function fetchPdf(url, source, signal) {
+  try {
+    const res = await fetch(`/api/pdf?url=${encodeURIComponent(url)}&src=${encodeURIComponent(source || "")}`, {
       signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : signal });
     if (!res.ok) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -80,20 +149,19 @@ function toCsv(rows) {
 function toBib(works) {
   const used = new Set();
   return works.map(({ w }) => {
-    const authors = (w.authorships || []).map(a => a.author?.display_name).filter(Boolean);
+    const authors = w.authors || [];
     const last = norm((authors[0] || "anon").split(" ").pop()) || "anon";
-    const word = norm(cleanName(w.display_name).split(" ").find(x => x.length > 3) || "paper");
-    let key = `${last}${w.publication_year || ""}${word}`, i = 1;
-    while (used.has(key)) key = `${last}${w.publication_year || ""}${word}${++i}`;
+    const word = norm(cleanName(w.title).split(" ").find(x => x.length > 3) || "paper");
+    let key = `${last}${w.year || ""}${word}`, i = 1;
+    while (used.has(key)) key = `${last}${w.year || ""}${word}${++i}`;
     used.add(key);
-    const venue = w.primary_location?.source?.display_name || "";
     const b = s => String(s).replace(/[{}\\]/g, "");
-    const f = [`  title = {${b(stripTags(w.display_name))}}`,
+    const f = [`  title = {${b(stripTags(w.title))}}`,
                `  author = {${b(authors.join(" and "))}}`,
-               `  year = {${w.publication_year || ""}}`];
-    if (venue) f.push(`  journal = {${b(venue)}}`);
-    if (w.doi) f.push(`  doi = {${w.doi.replace("https://doi.org/", "")}}`);
-    return `@${w.type === "preprint" ? "misc" : "article"}{${key},\n${f.join(",\n")}\n}`;
+               `  year = {${w.year || ""}}`];
+    if (w.venue) f.push(`  journal = {${b(w.venue)}}`);
+    if (w.doi) f.push(`  doi = {${w.doi}}`);
+    return `@${w.isPeerReviewed ? "article" : "misc"}{${key},\n${f.join(",\n")}\n}`;
   }).join("\n\n") + "\n";
 }
 
@@ -149,7 +217,7 @@ $("f").addEventListener("submit", async e => {
     topic: $("topic").value.trim(),
     count: Math.round(+$("count").value),
     year: Math.round(+$("year").value),
-    sort: $("sort").value, peer: $("peer").checked,
+    order: $("sort").value || "relevance", peer: $("peer").checked,
     key: $("key").value.trim(),
     mode: document.querySelector("input[name=mode]:checked").value,
   };
@@ -180,8 +248,11 @@ async function run(opts, topicName, sink) {
   const job = current = { ctrl: new AbortController(), stopped: false };
   const signal = job.ctrl.signal;
   const saved = [];
-  let done = 0, checked = 0, skipped = 0, page = 1, exhausted = false, filling = null, limitHit = false;
-  const seen = new Set(), queue = [];
+  let done = 0, checked = 0, skipped = 0, exhausted = false, filling = null, limitHit = false;
+  const seenDoi = new Set(), seenTitle = new Set(), queue = [];
+  // Where results come from: the server chain first, then OpenAlex in the browser.
+  const src = { cursor: "", serverDone: false, serverAnswered: false, serverOpenAlex: false,
+                serverAvailable: true, browserPage: 1, browserDone: false, usedBrowser: false };
 
   $("progress").style.display = "block";
   $("papers").innerHTML = ""; $("banner").style.display = "none"; $("again").hidden = true;
@@ -193,15 +264,45 @@ async function run(opts, topicName, sink) {
     $("fill").style.width = (100 * done / opts.count) + "%";
     if (status) $("status").textContent = status;
   };
-  render(`Searching OpenAlex for “${opts.topic}”. Saving to ${sink.label}.`);
+  render(`Searching for “${opts.topic}”. Saving to ${sink.label}.`);
+
+  function add(results) {
+    for (const w of results) {
+      const t = norm(w.title), d = normDoi(w.doi);
+      if (!w.title || seenTitle.has(t) || (d && seenDoi.has(d))) continue;
+      seenTitle.add(t); if (d) seenDoi.add(d);
+      queue.push(w);
+    }
+  }
 
   async function fill() {
-    if (page > 40) { exhausted = true; return; }
-    const results = await searchPage(opts, page++, signal);
-    if (!results.length) exhausted = true;
-    for (const w of results) {
-      const k = norm(w.display_name);
-      if (w.display_name && !seen.has(k)) { seen.add(k); queue.push(w); }
+    if (!src.serverDone) {
+      try {
+        const r = await serverBatch(opts, src.cursor, signal);
+        if (r.providers.some(p => p.provider === "openalex" && p.status === "ok")) src.serverOpenAlex = true;
+        if (!r.allFailed) src.serverAnswered = true;
+        add(r.results);
+        src.cursor = r.cursor;
+        if (!r.cursor || r.allFailed) src.serverDone = true;
+        if (r.results.length || !src.serverDone) return;
+      } catch (e) {
+        if (signal.aborted) throw e;
+        src.serverDone = true;
+        if (e.message === "missing") src.serverAvailable = false;
+      }
+    }
+    // Last resort, unless the server already searched OpenAlex with a key.
+    if (src.serverOpenAlex || src.browserDone) { exhausted = true; return; }
+    src.usedBrowser = true;
+    try {
+      const results = await browserOpenAlex(opts, src.browserPage++, signal);
+      if (!results.length || src.browserPage > 40) src.browserDone = true;
+      add(results);
+    } catch (e) {
+      if (signal.aborted) throw e;
+      src.browserDone = true; exhausted = true;
+      if (e instanceof LimitError) limitHit = true;
+      else throw e;
     }
   }
   async function next() {
@@ -216,18 +317,27 @@ async function run(opts, topicName, sink) {
       const w = await next();
       if (!w) return;
       checked++; render();
-      let ok = false;
-      for (const url of pdfLinks(w)) {
-        if (signal.aborted || done >= opts.count) return;
-        const bytes = await fetchPdf(url, signal);
-        if (!bytes || done >= opts.count) continue;
-        const n = ++done;
-        const file = `${String(n).padStart(3, "0")} ${w.publication_year} ${cleanName(w.display_name)}.pdf`;
-        await sink.write(file, bytes);
-        saved.push({ n, w, file }); ok = true;
-        addPaper(n, w);
-        render(`Saving to ${sink.label}.`);
-        break;
+      // Direct links first; if none works and the paper has a DOI, ask Unpaywall.
+      const tried = new Set();
+      let ok = false, resolved = false, links = w.pdfUrls || [];
+      while (!ok) {
+        for (const url of links) {
+          if (signal.aborted || done >= opts.count) return;
+          if (tried.has(url)) continue;
+          tried.add(url);
+          const bytes = await fetchPdf(url, w.source, signal);
+          if (!bytes || done >= opts.count) continue;
+          const n = ++done;
+          const file = `${String(n).padStart(3, "0")} ${w.year || "n.d."} ${cleanName(w.title)}.pdf`;
+          await sink.write(file, bytes);
+          saved.push({ n, w, file }); ok = true;
+          addPaper(n, w);
+          render(`Saving to ${sink.label}.`);
+          break;
+        }
+        if (ok || resolved || !w.doi || !src.serverAvailable) break;
+        resolved = true;
+        links = await resolveDoi(w.doi, signal);
       }
       if (!ok) { skipped++; render(); }
     }
@@ -236,8 +346,7 @@ async function run(opts, topicName, sink) {
   let error = null;
   // Every worker finishes (or is aborted) before the lists and ZIP are written.
   await Promise.all(Array.from({ length: CONCURRENCY }, () => worker().catch(err => {
-    if (err instanceof LimitError) limitHit = true;
-    else if (!signal.aborted && !error) error = err;
+    if (!signal.aborted && !error) error = err;
     job.ctrl.abort();
   })));
   job.ctrl.abort();
@@ -247,10 +356,12 @@ async function run(opts, topicName, sink) {
   if (saved.length) {
     render("Writing the paper list and BibTeX file…");
     const rows = saved.map(({ n, w, file }) => ({
-      No: n, Title: stripTags(w.display_name),
-      Authors: (w.authorships || []).slice(0, 6).map(a => a.author?.display_name).join(", "),
-      Year: w.publication_year, Venue: w.primary_location?.source?.display_name || "",
-      Type: w.type, Citations: w.cited_by_count, DOI: w.doi || "", File: file,
+      No: n, Title: stripTags(w.title),
+      Authors: (w.authors || []).slice(0, 6).join(", "),
+      Year: w.year || "", Venue: w.venue || "",
+      "Peer reviewed": w.isPeerReviewed ? "Yes" : "No",
+      Citations: w.citations ?? "", DOI: w.doi ? `https://doi.org/${w.doi}` : "",
+      Source: w.source || "", File: file,
     }));
     try {
       await sink.write("Paper List.csv", toCsv(rows));
@@ -259,13 +370,26 @@ async function run(opts, topicName, sink) {
     } catch (err) { error = err; }
   }
 
+  const sources = {};
+  for (const { w } of saved) sources[w.source] = (sources[w.source] || 0) + 1;
+  sendEvent({ type: "run", query: opts.topic, mode: opts.mode, saved: done, skipped,
+              sources, browserFallback: src.usedBrowser, limitHit });
+
   let msg = `${job.stopped ? "Stopped" : "Finished"}. ${done} of ${opts.count} papers saved to ${sink.label}.`;
-  let warn = false;
-  if (limitHit) { warn = true; msg += " OpenAlex's free daily limit for your network was reached. Add a free API key under Advanced, or try again tomorrow."; }
-  else if (error) { warn = true; msg += " " + (error.message || "Something went wrong."); }
+  let warn = false, keyLink = false;
+  const everythingFailed = limitHit && !src.serverAnswered;
+  if (everythingFailed && !job.stopped && done < opts.count) {
+    warn = true; keyLink = true;
+    msg += " Every free search source is busy or has reached its daily limit right now. Add your own free OpenAlex key under Advanced, or try again later.";
+  } else if (error) { warn = true; msg += " " + (error.message || "Something went wrong."); }
   else if (!job.stopped && done < opts.count) { warn = !done; msg += " No more open access PDFs matched; try broader keywords or an earlier year."; }
   render(""); $("status").textContent = "";
   $("banner-text").textContent = msg;
+  if (keyLink) {
+    const a = document.createElement("a");
+    a.href = KEY_PAGE; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Get a free key at openalex.org/settings/api";
+    $("banner-text").append(" ", a, ".");
+  }
   $("banner").className = "banner" + (warn ? " warn" : "");
   $("banner").style.display = "flex";
   if (again) { $("again").hidden = false; $("again").onclick = again; }
@@ -274,13 +398,14 @@ async function run(opts, topicName, sink) {
 }
 
 function addPaper(n, w) {
-  const venue = w.primary_location?.source?.display_name;
-  const authors = (w.authorships || []).slice(0, 3).map(a => a.author?.display_name).filter(Boolean);
-  const more = (w.authorships || []).length > 3 ? " et al." : "";
+  const authors = (w.authors || []).slice(0, 3);
+  const more = (w.authors || []).length > 3 ? " et al." : "";
+  const link = w.doi ? `https://doi.org/${w.doi}` : w.landingUrl;
   const li = document.createElement("li");
   li.innerHTML = `<span class="n">${String(n).padStart(3, "0")}</span><div>
-    <div class="t">${w.doi ? `<a href="${esc(w.doi)}" target="_blank" rel="noopener">${esc(stripTags(w.display_name))}</a>` : esc(stripTags(w.display_name))}</div>
-    <div class="m">${esc(authors.join(", ") + more)} · ${esc(w.publication_year)}${venue ? " · " + esc(venue) : ""} · ${w.cited_by_count ?? 0} citations</div></div>`;
+    <div class="t">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(stripTags(w.title))}</a>` : esc(stripTags(w.title))}</div>
+    <div class="m">${esc(authors.join(", ") + more)} · ${esc(w.year || "n.d.")}${w.venue ? " · " + esc(w.venue) : ""}${w.citations != null ? ` · ${w.citations} citations` : ""}</div>
+    <div class="via">via ${esc(w.source || "OpenAlex")}</div></div>`;
   $("papers").prepend(li);
 }
 
