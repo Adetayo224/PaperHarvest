@@ -20,7 +20,8 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const ROUTES = { "/api/search": "api/search.js", "/api/resolve": "api/resolve.js", "/api/event": "api/event.js",
   "/api/pdf": "api/pdf.js", "/api/admin-stats": "api/admin-stats.js", "/admin/stats": "api/admin-stats.js",
   "/admin": "api/admin-login.js", "/api/admin-login": "api/admin-login.js",
-  "/admin/logout": "api/admin-logout.js", "/api/admin-logout": "api/admin-logout.js" };
+  "/admin/logout": "api/admin-logout.js", "/api/admin-logout": "api/admin-logout.js",
+  "/api/health": "api/health.js" };
 const PUBLIC = /^\/(index\.html|app\.js|sw\.js|manifest\.webmanifest|icons\/[\w.-]+)$/;
 
 async function toWebRequest(req) {

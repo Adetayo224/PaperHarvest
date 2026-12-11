@@ -95,7 +95,7 @@ Searches from that page pretend OpenAlex failed. Use `ph_fail=openalex,semantics
   * `/api/pdf` records each PDF's size and source, or why it failed.
   * The page sends one anonymous event per visit and per finished run.
 * **No personal data:** no IP addresses, emails or other personal data are stored. Sessions are counted from a random id saved in the browser. Search topics have anything that looks like an email or phone number removed.
-* **Storage:** stats are kept in Upstash Redis when it is configured. Without it, numbers are per server instance and reset on a cold start.
+* **Storage:** stats are kept in Upstash Redis when it is configured: either connect **Upstash for Redis** in the Vercel Storage tab (it adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`) or set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Without it, numbers are per server instance and reset on a cold start. `/api/health` shows which store is in use and whether it answers, and the stats page warns if Redis stops answering.
 * **Vercel analytics:** Web Analytics and Speed Insights are loaded with Vercel's script tags, because this site has no build step. Turn both on in the Vercel dashboard (project, **Analytics** and **Speed Insights** tabs).
 
 ## Project layout
