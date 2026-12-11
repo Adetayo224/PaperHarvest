@@ -181,6 +181,17 @@ test("titles and author names are tidied", () => {
   assert.deepEqual(r.authors, ["Kiwon Yeom", "Chris Reinke", "Dongheui Lee"]);
 });
 
+test("repository deposits and datasets are not treated as peer reviewed papers", async () => {
+  const { fakeFetch: ff } = await import("./helpers.js");
+  const f = ff({ "api.core.ac.uk": () => corePage([
+      coreWork(1, { doi: "10.5281/zenodo.123", documentType: "text", downloadUrl: "" }),
+      coreWork(2, { documentType: "dataset" }),
+      coreWork(3) ]),
+    "api.semanticscholar.org": () => s2Page([], null), ...quiet });
+  const out = await runChain(P, ctx({ fetch: f }));
+  assert.deepEqual(out.results.map(r => r.title), ["Core paper 3"]);
+});
+
 test("arXiv Atom parsing", () => {
   const [e] = parseAtom(atom(1));
   assert.equal(e.title, "Robot paper 0 & friends");
