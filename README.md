@@ -55,6 +55,7 @@ Every search goes to `/api/search`, a Vercel Function that asks the sources in t
 | last | OpenAlex from your browser | None | Runs only if the server cannot search; uses your own network's free allowance |
 
 * **Limits:** a 409, a 429 that reports a spent daily budget, or a quota message marks that key (or source) as used up until its reset time. OpenAlex resets at midnight UTC, read from `X-RateLimit-Reset`. A 429 for too many requests per second is retried after a short exponential backoff with jitter. A timeout rests the source for two minutes. Rested sources are skipped straight away.
+* **Shared rate limits:** Semantic Scholar (1 request every 1.1 s), arXiv (1 every 3 s) and Crossref (3 per second) each have their own limiter in Redis, shared by every server instance (`lib/limiter.js`). If no slot frees up within a few seconds, that source is skipped for the request and the next one answers. A 429 from one of them pauses it for everyone, starting at 5 seconds and doubling on each repeat up to 5 minutes. OpenAlex, CORE and Europe PMC keep the backoff described above.
 * **Merging:** if one source returns fewer papers than needed, the next one fills the rest. Duplicates are removed by DOI, then by normalised title.
 * **PDFs:** for a paper with a DOI but no PDF link, or whose links fail, Unpaywall is asked for a legal open access copy.
 * **Caching:** each search answer is kept for 24 hours (Vercel's CDN plus the optional Redis store), so repeated searches cost no credits.
@@ -107,6 +108,7 @@ Searches from that page pretend OpenAlex failed. Use `ph_fail=openalex,semantics
 | `api/resolve.js`, `lib/unpaywall.js` | Finds open access PDFs from a DOI |
 | `api/pdf.js` | Vercel Edge Function that relays open access PDFs |
 | `api/event.js`, `api/admin-stats.js`, `lib/stats.js` | Anonymous usage stats and the `/admin/stats` page |
+| `lib/limiter.js` | Shared per-source rate limiters and 429 pauses (Semantic Scholar, arXiv, Crossref) |
 | `lib/store.js` | Cache and counters: Upstash Redis when configured, memory otherwise |
 | `dev-server.js` | Runs the whole app locally, the same way Vercel does |
 | `test/` | Tests (`npm test`) |

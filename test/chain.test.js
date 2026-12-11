@@ -78,15 +78,15 @@ test("per-second 429 is retried with backoff, then succeeds without changing pro
   assert.ok(waits[0] >= 1000 && waits[0] <= 4300, `backoff honours Retry-After with jitter (${waits[0]})`);
 });
 
-test("backoff grows exponentially across repeated 429s", async () => {
+test("providers without a shared limiter keep in-request backoff (Europe PMC: 3 tries, growing waits)", async () => {
   const waits = [];
-  const f = fakeFetch({ "api.semanticscholar.org": () => json({ message: "Too Many Requests", code: "429" }, 429),
-    "api.core.ac.uk": () => corePage([coreWork(1)]), ...quiet });
+  const f = fakeFetch({ "api.semanticscholar.org": () => s2Page([], null), "api.core.ac.uk": () => corePage([]),
+    "www.ebi.ac.uk": () => json({ message: "Too Many Requests" }, 429), "api.crossref.org": crossrefEmpty });
   const out = await runChain(P, ctx({ fetch: f, sleep: async ms => { waits.push(ms); } }));
-  assert.equal(statusOf(out, "semanticscholar"), "rate");
-  assert.equal(f.count("api.semanticscholar.org"), 3, "first try plus two retries");
-  assert.ok(waits[0] >= 500 && waits[0] < 800 && waits[1] >= 1000 && waits[1] < 1300, String(waits));
-  assert.deepEqual(sources(out), ["CORE"]);
+  assert.equal(statusOf(out, "europepmc"), "rate");
+  assert.equal(f.count("www.ebi.ac.uk"), 3, "first try plus two retries");
+  const backoff = waits.filter(w => w >= 500);
+  assert.ok(backoff[0] < 800 && backoff[1] >= 1000 && backoff[1] < 1300, String(waits));
 });
 
 test("timeout: provider is skipped, rested, and the next one answers", async () => {
